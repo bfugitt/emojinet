@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emoji AI Trainer</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configure Tailwind for our 16x16 grid -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    gridTemplateColumns: {
+                        '16': 'repeat(16, minmax(0, 1fr))',
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Smooth transitions for the weight colors */
+        .weight-cell {
+            transition: background-color 0.3s ease;
+        }
+        /* Highlight animation for training */
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+        }
+        .animating-brain {
+            animation: pulse-ring 0.5s cubic-bezier(0.215, 0.61, 0.355, 1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans p-4 md:p-6 min-h-screen">
+
+    <div class="max-w-5xl mx-auto space-y-6 md:space-y-8">
+        
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row items-start md:items-center justify-between bg-white p-6 rounded-2xl shadow-sm border border-slate-200 gap-4">
+            <div class="flex items-center gap-4">
+                <div class="p-3 bg-indigo-100 text-indigo-600 rounded-xl">
+                    <i data-lucide="brain" class="w-8 h-8"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold text-slate-900">Teach the AI to recognize Faces!</h1>
+                    <p class="text-sm md:text-base text-slate-500 font-medium">Click an emoji, see what the AI thinks, and correct it if it's wrong.</p>
+                </div>
+            </div>
+            <button onclick="resetBrain()" class="flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors w-full md:w-auto justify-center">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                Reset Brain
+            </button>
+        </header>
+
+        <div class="grid lg:grid-cols-12 gap-6">
+            
+            <!-- STEP 1: SELECTOR -->
+            <div class="lg:col-span-3 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col">
+                <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+                    <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">1</span>
+                    Pick an Emoji
+                </h2>
+                <div id="emoji-container" class="grid grid-cols-4 gap-2 overflow-y-auto max-h-[500px] p-1">
+                    <!-- Emojis injected here by JS -->
+                </div>
+            </div>
+
+            <!-- STEP 2 & 3: OBSERVATION & VISUALIZATION -->
+            <div class="lg:col-span-9 grid md:grid-cols-2 gap-6">
+                
+                <!-- Input Grid Display -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center">
+                    <h2 class="text-lg font-bold mb-1 flex items-center gap-2 w-full">
+                        <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">2</span>
+                        What the AI Sees
+                    </h2>
+                    <p class="text-sm text-slate-500 mb-6 w-full">Emojis are converted into 16x16 pixels.</p>
+                    
+                    <div id="input-grid" class="grid grid-cols-16 gap-px p-1.5 bg-slate-200 rounded-xl mb-6">
+                        <!-- Input pixels injected here -->
+                    </div>
+                    
+                    <div class="text-center bg-indigo-50 w-full p-4 rounded-xl border border-indigo-100 mt-auto">
+                        <p class="text-sm font-semibold text-indigo-400 uppercase tracking-wider mb-1">AI's Current Guess</p>
+                        <div class="flex items-center justify-center gap-3" id="guess-container">
+                            <span id="guess-text" class="text-xl md:text-2xl font-bold text-slate-800">...</span>
+                            <div id="guess-icon"></div>
+                        </div>
+                        <p class="text-xs text-indigo-400 mt-2 font-mono">Math Score: <span id="score-display">0.00</span></p>
+                    </div>
+                </div>
+
+                <!-- Weights Display -->
+                <div id="brain-container" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center transition-all">
+                    <h2 class="text-lg font-bold mb-1 flex items-center gap-2 w-full">
+                        <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">3</span>
+                        The AI's "Brain"
+                    </h2>
+                    <p class="text-sm text-slate-500 mb-6 w-full">
+                        <span class="text-green-600 font-bold">Green</span> = Likes Ink. <span class="text-red-500 font-bold">Red</span> = Hates Ink.
+                    </p>
+                    
+                    <div id="weight-grid" class="grid grid-cols-16 gap-px p-1.5 bg-slate-200 rounded-xl mb-6">
+                        <!-- Weight pixels injected here -->
+                    </div>
+
+                    <div class="text-center bg-slate-50 w-full p-4 rounded-xl border border-slate-200 min-h-[5rem] flex items-center justify-center mt-auto">
+                        <p id="feedback-text" class="font-medium text-slate-600">Pick an emoji to start!</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- STEP 4: TRAINING CONTROLS -->
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-center">
+            <div class="flex flex-col md:flex-row items-center justify-between mb-6 gap-4">
+                <h2 class="text-xl font-bold flex items-center justify-center gap-2">
+                    <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">4</span>
+                    Teach the AI
+                </h2>
+                <div class="flex items-center gap-2 bg-slate-100 p-2 rounded-lg">
+                    <label for="category-select" class="text-sm font-bold text-slate-600">Training Goal:</label>
+                    <select id="category-select" onchange="changeCategory(this.value)" class="bg-white border border-slate-300 text-slate-800 text-sm rounded-md focus:ring-indigo-500 focus:border-indigo-500 block p-1.5 font-bold outline-none">
+                        <option value="Face">Recognize Faces</option>
+                        <option value="Animal">Recognize Animals</option>
+                        <option value="Food">Recognize Food</option>
+                        <option value="Vehicle">Recognize Vehicles</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row justify-center gap-4 sm:gap-6">
+                <button onclick="train(true)" class="group flex flex-col items-center p-4 w-full sm:w-48 bg-white border-2 border-green-200 rounded-2xl hover:border-green-500 hover:bg-green-50 hover:shadow-lg transition-all active:scale-95">
+                    <i data-lucide="check-circle" class="text-green-500 mb-2 w-12 h-12 group-hover:scale-110 transition-transform"></i>
+                    <span id="btn-yes-text" class="font-bold text-green-700">Yes, it's a Face!</span>
+                </button>
+                
+                <button onclick="train(false)" class="group flex flex-col items-center p-4 w-full sm:w-48 bg-white border-2 border-red-200 rounded-2xl hover:border-red-500 hover:bg-red-50 hover:shadow-lg transition-all active:scale-95">
+                    <i data-lucide="x-circle" class="text-red-500 mb-2 w-12 h-12 group-hover:scale-110 transition-transform"></i>
+                    <span id="btn-no-text" class="font-bold text-red-700">No, NOT a Face.</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONSTANTS & DATA ---
+        const EMOJIS = [
+            // Faces
+            { char: '😀', category: 'face' }, { char: '😎', category: 'face' }, { char: '😲', category: 'face' }, { char: '😡', category: 'face' }, 
+            { char: '😭', category: 'face' }, { char: '👽', category: 'face' }, { char: '🤖', category: 'face' }, { char: '🎃', category: 'face' },
+            // Animals
+            { char: '🐶', category: 'animal' }, { char: '🐱', category: 'animal' }, { char: '🐭', category: 'animal' }, { char: '🦊', category: 'animal' },
+            { char: '🐻', category: 'animal' }, { char: '🐸', category: 'animal' }, { char: '🐢', category: 'animal' }, { char: '🦋', category: 'animal' },
+            // Food
+            { char: '🍎', category: 'food' }, { char: '🍔', category: 'food' }, { char: '🍕', category: 'food' }, { char: '🥕', category: 'food' },
+            { char: '🍩', category: 'food' }, { char: '🍦', category: 'food' }, { char: '🍓', category: 'food' }, { char: '🥦', category: 'food' },
+            // Vehicles
+            { char: '🚗', category: 'vehicle' }, { char: '🚕', category: 'vehicle' }, { char: '🚌', category: 'vehicle' }, { char: '🚓', category: 'vehicle' },
+            { char: '🚑', category: 'vehicle' }, { char: '🚒', category: 'vehicle' }, { char: '🚜', category: 'vehicle' }, { char: '🚲', category: 'vehicle' }
+        ];
+
+        // Increased resolution! 16x16 = 256 pixels
+        const GRID_SIZE = 16;
+        const NUM_PIXELS = GRID_SIZE * GRID_SIZE;
+        const LEARNING_RATE = 0.1; // Slightly lowered for stability with more pixels
+
+        // --- STATE ---
+        let currentTarget = 'Face';
+        let weights = Array(NUM_PIXELS).fill(0);
+        let bias = 0;
+        let selectedEmoji = null;
+        let currentGrid = Array(NUM_PIXELS).fill(0);
+        let currentScore = 0;
+        let isGuessingFace = false;
+
+        // DOM Elements
+        const inputGridEl = document.getElementById('input-grid');
+        const weightGridEl = document.getElementById('weight-grid');
+        const inputCells = [];
+        const weightCells = [];
+
+        // --- INITIALIZATION ---
+        function init() {
+            // Render Emoji Buttons
+            const emojiContainer = document.getElementById('emoji-container');
+            EMOJIS.forEach((emoji, idx) => {
+                const btn = document.createElement('button');
+                btn.id = `emoji-btn-${idx}`;
+                btn.className = `text-2xl sm:text-3xl p-2 rounded-xl border-2 transition-all hover:scale-105 border-slate-100 bg-slate-50 hover:border-indigo-300`;
+                btn.innerText = emoji.char;
+                btn.onclick = () => selectEmoji(emoji, idx);
+                emojiContainer.appendChild(btn);
+            });
+
+            // Initialize Grid DOM Elements (doing this once saves performance)
+            for (let i = 0; i < NUM_PIXELS; i++) {
+                // Input cell
+                const iCell = document.createElement('div');
+                // w-3 h-3 is 12px, w-4 h-4 is 16px. Using specific sizes helps it fit.
+                iCell.className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm bg-white'; 
+                inputCells.push(iCell);
+                inputGridEl.appendChild(iCell);
+
+                // Weight cell
+                const wCell = document.createElement('div');
+                wCell.className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm bg-white weight-cell relative';
+                
+                // Inner div to make zeros look slightly faded/white
+                const inner = document.createElement('div');
+                inner.className = 'absolute inset-0 bg-white opacity-80 rounded-sm pointer-events-none';
+                inner.id = `weight-inner-${i}`;
+                wCell.appendChild(inner);
+
+                weightCells.push(wCell);
+                weightGridEl.appendChild(wCell);
+            }
+
+            lucide.createIcons();
+            selectEmoji(EMOJIS[0], 0);
+        }
+
+        // --- LOGIC ---
+        function selectEmoji(emoji, idx) {
+            selectedEmoji = emoji;
+            
+            // Update button styles
+            EMOJIS.forEach((_, i) => {
+                const btn = document.getElementById(`emoji-btn-${i}`);
+                if (i === idx) {
+                    btn.classList.remove('border-slate-100', 'bg-slate-50');
+                    btn.classList.add('border-indigo-500', 'bg-indigo-50', 'shadow-md');
+                } else {
+                    btn.classList.add('border-slate-100', 'bg-slate-50');
+                    btn.classList.remove('border-indigo-500', 'bg-indigo-50', 'shadow-md');
+                }
+            });
+
+            generateBitmap();
+            updatePredictions();
+            renderVisuals();
+        }
+
+        function generateBitmap() {
+            // Render large offscreen to get good downsampling
+            const renderSize = 64; 
+            const scale = renderSize / GRID_SIZE; // 64 / 16 = 4 pixels per grid block
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = renderSize;
+            canvas.height = renderSize;
+            const ctx = canvas.getContext('2d');
+            
+            // White bg
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, renderSize, renderSize);
+            
+            // Draw emoji
+            ctx.font = '54px sans-serif'; // Larger font for larger canvas
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(selectedEmoji.char, renderSize / 2, renderSize / 2 + 4);
+            
+            const imageData = ctx.getImageData(0, 0, renderSize, renderSize).data;
+            
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    let inkCount = 0;
+                    for (let dy = 0; dy < scale; dy++) {
+                        for (let dx = 0; dx < scale; dx++) {
+                            const py = y * scale + dy;
+                            const px = x * scale + dx;
+                            const idx = (py * renderSize + px) * 4;
+                            // Check if pixel is dark (ink)
+                            if (imageData[idx] < 240) inkCount++;
+                        }
+                    }
+                    // Increased Pixel Sensitivity: threshold lowered from 0.15 to 0.10 to catch finer lines
+                    currentGrid[y * GRID_SIZE + x] = inkCount > (scale * scale * 0.10) ? 1 : 0;
+                }
+            }
+        }
+
+        function updatePredictions() {
+            currentScore = bias;
+            for (let i = 0; i < NUM_PIXELS; i++) {
+                currentScore += currentGrid[i] * weights[i];
+            }
+            isGuessingFace = currentScore > 0;
+        }
+
+        function train(isTargetFace) {
+            const target = isTargetFace ? 1 : 0;
+            const guess = isGuessingFace ? 1 : 0;
+            const error = target - guess;
+
+            const feedbackText = document.getElementById('feedback-text');
+
+            if (error !== 0) {
+                // Adjust weights
+                for (let i = 0; i < NUM_PIXELS; i++) {
+                    weights[i] += LEARNING_RATE * error * currentGrid[i];
+                }
+                bias += LEARNING_RATE * error;
+                
+                feedbackText.innerText = isTargetFace 
+                    ? `Oops! Learning that this IS a ${currentTarget}...` 
+                    : `Oops! Learning that this is NOT a ${currentTarget}...`;
+                
+                // Animation
+                const brainContainer = document.getElementById('brain-container');
+                brainContainer.classList.remove('animating-brain');
+                void brainContainer.offsetWidth; // trigger reflow
+                brainContainer.classList.add('animating-brain');
+
+                updatePredictions();
+                renderVisuals();
+            } else {
+                feedbackText.innerText = "I knew it! My brain is getting smarter.";
+            }
+        }
+
+        function resetBrain() {
+            if(confirm("Are you sure you want to erase the robot's memory?")) {
+                weights.fill(0);
+                bias = 0;
+                document.getElementById('feedback-text').innerText = "Brain erased. I know nothing!";
+                updatePredictions();
+                renderVisuals();
+            }
+        }
+
+        // --- RENDERING ---
+        function getWeightColor(weight) {
+            if (weight === 0) return '';
+            // Increased Visual Sensitivity: Multiplied intensity by 2. 
+            // This makes the "noise" and conflicting training much faster and brighter to see!
+            const intensity = Math.min(Math.abs(weight) * 2, 1); 
+            if (weight > 0) {
+                return `rgba(34, 197, 94, ${intensity})`; // Green
+            } else {
+                return `rgba(239, 68, 68, ${intensity})`; // Red
+            }
+        }
+
+        function changeCategory(newTarget) {
+            currentTarget = newTarget;
+            document.getElementById('btn-yes-text').innerText = `Yes, it's a ${currentTarget}!`;
+            document.getElementById('btn-no-text').innerText = `No, NOT a ${currentTarget}.`;
+            renderVisuals();
+        }
+
+        function renderVisuals() {
+            // Update UI text and icons
+            document.getElementById('score-display').innerText = currentScore.toFixed(2);
+            document.getElementById('guess-text').innerText = isGuessingFace ? `It's a ${currentTarget.toUpperCase()}!` : `NOT a ${currentTarget.toLowerCase()}.`;
+            
+            const iconContainer = document.getElementById('guess-icon');
+            if (isGuessingFace) {
+                iconContainer.innerHTML = '<i data-lucide="check-circle" class="text-green-500 w-8 h-8"></i>';
+            } else {
+                iconContainer.innerHTML = '<i data-lucide="x-circle" class="text-red-500 w-8 h-8"></i>';
+            }
+            lucide.createIcons();
+
+            // Render Grids
+            for (let i = 0; i < NUM_PIXELS; i++) {
+                // Input Grid
+                if (currentGrid[i] === 1) {
+                    inputCells[i].className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm bg-slate-800 shadow-inner';
+                } else {
+                    inputCells[i].className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm bg-white';
+                }
+
+                // Weight Grid
+                const weight = weights[i];
+                weightCells[i].style.backgroundColor = getWeightColor(weight);
+                
+                // FIXED VISUAL BUG: Using ring-inset so borders don't overlap onto neighbors
+                if (currentGrid[i] === 1) {
+                    weightCells[i].classList.add('ring-1', 'ring-inset', 'ring-indigo-600', 'z-10');
+                    weightCells[i].classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1');
+                } else {
+                    weightCells[i].classList.remove('ring-1', 'ring-inset', 'ring-indigo-600', 'z-10', 'ring-2', 'ring-indigo-500', 'ring-offset-1');
+                }
+
+                // Fade out the 0 weights using the inner div overlay
+                const inner = document.getElementById(`weight-inner-${i}`);
+                if (weight === 0) {
+                    inner.style.display = 'block';
+                } else {
+                    inner.style.display = 'none';
+                }
+            }
+        }
+
+        // Start the app
+        window.onload = init;
+
+    </script>
+</body>
+</html>
