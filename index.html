@@ -47,7 +47,7 @@
                     <i data-lucide="brain" class="w-8 h-8"></i>
                 </div>
                 <div>
-                    <h1 class="text-xl md:text-2xl font-bold text-slate-900">Teach the AI to recognize faces and patterns!</h1>
+                    <h1 class="text-xl md:text-2xl font-bold text-slate-900">Teach the AI to recognize Faces!</h1>
                     <p class="text-sm md:text-base text-slate-500 font-medium">Click an emoji, see what the AI thinks, and correct it if it's wrong.</p>
                 </div>
             </div>
@@ -79,7 +79,7 @@
                         <span class="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">2</span>
                         What the AI Sees
                     </h2>
-                    <p class="text-sm text-slate-500 mb-6 w-full">Emojis are converted into 16x16 pixels.</p>
+                    <p class="text-sm text-slate-500 mb-6 w-full">Emojis are converted into 16x16 grayscale pixels.</p>
                     
                     <div id="input-grid" class="grid grid-cols-16 gap-px p-1.5 bg-slate-200 rounded-xl mb-6">
                         <!-- Input pixels injected here -->
@@ -134,6 +134,14 @@
                     </select>
                 </div>
             </div>
+
+            <div class="mb-6">
+                <button id="btn-auto-train" onclick="toggleAutoTrain()" class="flex items-center justify-center gap-2 w-full py-3 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded-xl font-bold transition-colors">
+                    <i data-lucide="play-circle" class="w-6 h-6"></i>
+                    <span class="text-lg">Start Auto-Train (Epoch Loop)</span>
+                </button>
+            </div>
+
             <div class="flex flex-col sm:flex-row justify-center gap-4 sm:gap-6">
                 <button onclick="train(true)" class="group flex flex-col items-center p-4 w-full sm:w-48 bg-white border-2 border-green-200 rounded-2xl hover:border-green-500 hover:bg-green-50 hover:shadow-lg transition-all active:scale-95">
                     <i data-lucide="check-circle" class="text-green-500 mb-2 w-12 h-12 group-hover:scale-110 transition-transform"></i>
@@ -179,6 +187,9 @@
         let currentGrid = Array(NUM_PIXELS).fill(0);
         let currentScore = 0;
         let isGuessingFace = false;
+        
+        let autoTrainInterval = null;
+        let autoTrainIndex = 0;
 
         // DOM Elements
         const inputGridEl = document.getElementById('input-grid');
@@ -268,21 +279,26 @@
             ctx.fillText(selectedEmoji.char, renderSize / 2, renderSize / 2 + 4);
             
             const imageData = ctx.getImageData(0, 0, renderSize, renderSize).data;
+            const maxPossibleInk = scale * scale * 255;
             
             for (let y = 0; y < GRID_SIZE; y++) {
                 for (let x = 0; x < GRID_SIZE; x++) {
-                    let inkCount = 0;
+                    let inkAmount = 0;
                     for (let dy = 0; dy < scale; dy++) {
                         for (let dx = 0; dx < scale; dx++) {
                             const py = y * scale + dy;
                             const px = x * scale + dx;
                             const idx = (py * renderSize + px) * 4;
-                            // Check if pixel is dark (ink)
-                            if (imageData[idx] < 240) inkCount++;
+                            // Check darkness (255 - Red channel). White is 255, so darkness is 0. Black is 0, darkness is 255.
+                            inkAmount += (255 - imageData[idx]);
                         }
                     }
-                    // Increased Pixel Sensitivity: threshold lowered from 0.15 to 0.10 to catch finer lines
-                    currentGrid[y * GRID_SIZE + x] = inkCount > (scale * scale * 0.10) ? 1 : 0;
+                    // Grayscale intensity from 0.0 to 1.0
+                    let intensity = inkAmount / maxPossibleInk;
+                    // Threshold to keep background perfectly clean
+                    if (intensity < 0.05) intensity = 0;
+                    
+                    currentGrid[y * GRID_SIZE + x] = intensity;
                 }
             }
         }
@@ -326,8 +342,44 @@
             }
         }
 
+        function toggleAutoTrain() {
+            const btn = document.getElementById('btn-auto-train');
+            
+            if (autoTrainInterval) {
+                // Stop training
+                clearInterval(autoTrainInterval);
+                autoTrainInterval = null;
+                btn.innerHTML = '<i data-lucide="play-circle" class="w-6 h-6"></i><span class="text-lg">Start Auto-Train (Epoch Loop)</span>';
+                btn.classList.replace('bg-amber-100', 'bg-indigo-100');
+                btn.classList.replace('text-amber-700', 'text-indigo-700');
+                btn.classList.replace('hover:bg-amber-200', 'hover:bg-indigo-200');
+                lucide.createIcons();
+            } else {
+                // Start training
+                btn.innerHTML = '<i data-lucide="pause-circle" class="w-6 h-6"></i><span class="text-lg">Stop Auto-Train</span>';
+                btn.classList.replace('bg-indigo-100', 'bg-amber-100');
+                btn.classList.replace('text-indigo-700', 'text-amber-700');
+                btn.classList.replace('hover:bg-indigo-200', 'hover:bg-amber-200');
+                lucide.createIcons();
+                
+                autoTrainInterval = setInterval(() => {
+                    // Move to next emoji
+                    autoTrainIndex = (autoTrainIndex + 1) % EMOJIS.length;
+                    const emoji = EMOJIS[autoTrainIndex];
+                    
+                    // Select it visually
+                    selectEmoji(emoji, autoTrainIndex);
+                    
+                    // Automatically determine if it's the target and train
+                    const isTarget = emoji.category.toLowerCase() === currentTarget.toLowerCase();
+                    train(isTarget);
+                }, 250); // 250ms delay for smooth animation
+            }
+        }
+
         function resetBrain() {
             if(confirm("Are you sure you want to erase the robot's memory?")) {
+                if(autoTrainInterval) toggleAutoTrain(); // Stop auto-training if running
                 weights.fill(0);
                 bias = 0;
                 document.getElementById('feedback-text').innerText = "Brain erased. I know nothing!";
@@ -371,11 +423,14 @@
 
             // Render Grids
             for (let i = 0; i < NUM_PIXELS; i++) {
-                // Input Grid
-                if (currentGrid[i] === 1) {
-                    inputCells[i].className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm bg-slate-800 shadow-inner';
+                // Input Grid - Now Grayscale!
+                const intensity = currentGrid[i];
+                if (intensity > 0) {
+                    inputCells[i].className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm shadow-inner';
+                    inputCells[i].style.backgroundColor = `rgba(30, 41, 59, ${intensity})`; // slate-800 color in rgba
                 } else {
                     inputCells[i].className = 'w-3 h-3 sm:w-4 sm:h-4 rounded-sm bg-white';
+                    inputCells[i].style.backgroundColor = '';
                 }
 
                 // Weight Grid
@@ -383,7 +438,7 @@
                 weightCells[i].style.backgroundColor = getWeightColor(weight);
                 
                 // FIXED VISUAL BUG: Using ring-inset so borders don't overlap onto neighbors
-                if (currentGrid[i] === 1) {
+                if (intensity > 0.1) { // Only highlight if pixel is significantly active
                     weightCells[i].classList.add('ring-1', 'ring-inset', 'ring-indigo-600', 'z-10');
                     weightCells[i].classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-1');
                 } else {
